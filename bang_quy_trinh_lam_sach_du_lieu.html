@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quy trình làm sạch và điền khuyết dữ liệu</title>
+<title>Tổng hợp quy trình xử lý, phân tích và mô hình hóa dữ liệu</title>
 <style>
 :root{color-scheme:light;--bg:#fff;--ink:#1a2230;--head:#1f4e79;--headink:#fff;--line:#b8c4d3;--alt:#f3f6fa;--code:#e6ecf4}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#141a22;--ink:#e4e9f1;--head:#2b5f8f;--headink:#fff;--line:#3b4759;--alt:#1b2330;--code:#2a3445}}
 body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI",Roboto,Arial,sans-serif}
 h1{font-size:20px;text-align:center;margin:0 0 16px}
+h2{font-size:16px;margin:24px 0 10px;color:var(--head)}
 .wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;min-width:1300px;table-layout:fixed}
 th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;overflow-wrap:anywhere}
@@ -21,7 +22,8 @@ code{font:12.5px Consolas,monospace;background:var(--code);padding:0 3px;border-
 </style>
 </head>
 <body>
-<h1>Quy trình làm sạch và điền khuyết dữ liệu</h1>
+<h1>Tổng hợp quy trình xử lý, phân tích EDA và mô hình Logistic</h1>
+<h2>Bảng 1: Tiền xử lý, sửa lỗi và điền dữ liệu khuyết (<code>dirty_data</code> + <code>missing_data</code>)</h2>
 <div class="wrap">
 <table>
 <colgroup><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:21%"><col style="width:14%"><col style="width:27%" span="1"></colgroup>
@@ -112,6 +114,66 @@ Nhóm lấy <code>min(d)</code> và kho tương ứng để hiệu chỉnh.</td>
 <td>Nhóm chạy thuật toán nội suy đa biến MICE với phương pháp Predictive Mean Matching (<code>pmm</code>), thiết lập <i>m</i> = 5 bộ, <code>maxit=10</code> vòng, <code>seed=123</code> và lấy bộ dữ liệu hoàn chỉnh thứ nhất.</td>
 <td>Phương pháp <code>pmm</code> ghép cặp giá trị dự đoán với giá trị thật gần nhất trong tập dữ liệu quan sát, đảm bảo tọa độ điền vào vẫn là tọa độ liên tục hợp lệ tại Melbourne chứ không bị nội suy ra ngoài vùng.</td>
 <td>Điền đủ 20/80 ô <code>NA</code> → <code>Remaining NA = 0</code>. Ghi nhận 50 logged events (cộng tuyến lat–long) và 16/20 dòng lệch kho gốc → giữ nguyên kho/khoảng cách thật, gắn cờ <code>coords_imputed = TRUE</code>.</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<h2>Bảng 2: Phân tích EDA, sàng lọc biến và mô hình Hồi quy Logistic</h2>
+<div class="wrap">
+<table>
+<colgroup><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:21%"><col style="width:14%"><col style="width:27%" span="1"></colgroup>
+<thead>
+<tr><th>Phương pháp / Bước</th><th>Đầu vào</th><th>Nguyên nhân làm như vậy</th><th>Phương pháp gì &amp; cách tính chi tiết</th><th>Căn cứ của phương pháp</th><th>Kết quả</th></tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">11. Thống kê mô tả (EDA)</th>
+<td><code>missing_data.csv</code> (500 dòng thô, <i>n</i> = 490–500 pairwise; bảng chéo <i>n</i> = 480).</td>
+<td>Trước khi kiểm định và lập mô hình, nhóm cần nắm được xu hướng trung tâm, độ phân tán và phân bố thô ban đầu của các biến.</td>
+<td>Nhóm tính <code>Mean</code>, <code>Median</code>, <code>SD</code>, <code>Min</code>, <code>Max</code>, <code>IQR</code> cho các biến định lượng và lập bảng chéo tính tỷ lệ hài lòng theo kho, theo mùa dựa trên các dòng có đủ dữ liệu hợp lệ (pairwise).</td>
+<td>Thống kê mô tả trên dữ liệu gốc giúp phản ánh đúng phân bố thực tế ban đầu mà chưa chịu tác động của các bước nội suy, từ đó định hướng các giả thuyết kiểm định tiếp theo.</td>
+<td><code>order_price</code> TB 13.217,87 (IQR 11.187,50); <code>delivery_charges</code> TB 77,68 (IQR 18,24). Hài lòng theo kho: Bakers 69,61%, Nickolson 78,61%, Thompson 79,02%; theo mùa: Spring 82,03% cao nhất.</td>
+</tr>
+<tr>
+<th scope="row">12. Kiểm định <i>F</i> &amp; Student's <i>t</i>-test</th>
+<td><code>final_clean_df</code> (<i>N</i> = 1.000: 718 True, 282 False) với các biến liên tục vs <code>is_happy_customer</code>.</td>
+<td>Cần sàng lọc xem biến định lượng liên tục nào thực sự có giá trị trung bình khác biệt có ý nghĩa thống kê giữa nhóm hài lòng và không hài lòng.</td>
+<td>Nhóm chạy kiểm định <i>F</i> (<code>var.test</code>) kiểm tra giả thuyết <span class="f"><i>H</i><sub>0</sub>: σ<sub>1</sub><sup>2</sup> = σ<sub>2</sub><sup>2</sup></span> Do <i>p</i> &gt; 0,05, nhóm dùng Student's <i>t</i>-test hai mẫu độc lập (<code>var.equal = TRUE</code>) để kiểm tra sự khác biệt trung bình giữa 2 nhóm.</td>
+<td>Kiểm tra đồng nhất phương sai bằng <i>F</i>-test là điều kiện tiên quyết để chọn đúng Student's <i>t</i>-test (phương sai bằng nhau) thay vì Welch's <i>t</i>-test, đảm bảo bậc tự do và <i>p</i>-value chính xác.</td>
+<td><code>delivery_charges</code>: <i>F</i> = 1,0092 (<i>p</i> = 0,9423); <i>t</i> = 14,5885, <i>df</i> = 998, <i>p</i> = 7,69 × 10<sup>−44</sup> (TB 80,73 vs 66,77 AUD) → <b>GIỮ</b>. Các biến khác (<code>order_price</code> <i>p</i> = 0,2595, <code>distance</code> <i>p</i> = 0,3504, <code>coupon_discount</code>, <code>order_total</code>) đều <i>p</i> &gt; 0,05 → <b>LOẠI</b>.</td>
+</tr>
+<tr>
+<th scope="row">13. Kiểm định Chi-Square (χ<sup>2</sup>)</th>
+<td><code>nearest_warehouse</code> (3 mức) × <code>is_happy_customer</code> (2 mức) trên <i>N</i> = 1.000.</td>
+<td>Cần kiểm tra xem biến phân loại <code>nearest_warehouse</code> có mối liên hệ độc lập hay phụ thuộc với trạng thái hài lòng của khách hàng không.</td>
+<td>Nhóm lập bảng tiếp liên 3 × 2 rồi dùng hàm <code>chisq.test()</code> kiểm định giả thuyết <i>H</i><sub>0</sub> rằng kho hàng và sự hài lòng độc lập với nhau ở mức ý nghĩa α = 0,05.</td>
+<td>Cả <code>nearest_warehouse</code> và <code>is_happy_customer</code> đều là biến định danh (categorical), nên kiểm định Khi-bình phương (χ<sup>2</sup>) là phép kiểm chuẩn xác nhất để đánh giá tính độc lập trên bảng tần số.</td>
+<td>χ<sup>2</sup> = 7,4854, <i>df</i> = 2, <i>p</i> = 0,02369 &lt; 0,05 → bác bỏ <i>H</i><sub>0</sub>, <b>GIỮ</b> <code>nearest_warehouse</code>. (Ngoài ra, <code>is_expedited_delivery</code> × <code>season</code> cho χ<sup>2</sup> = 2,301, <i>p</i> = 0,5128: đơn hỏa tốc phân bổ đều giữa các mùa).</td>
+</tr>
+<tr>
+<th scope="row">14. Levene → Welch's ANOVA → Bonferroni</th>
+<td><code>delivery_charges</code> theo 4 nhóm <code>season</code> trên <i>N</i> = 1.000.</td>
+<td>Cần kiểm tra xem yếu tố mùa vụ (<code>season</code>) có làm biến động chi phí vận chuyển (<code>delivery_charges</code>) hay không trước khi đưa vào mô hình đa biến.</td>
+<td>Nhóm kiểm tra đồng nhất phương sai bằng <code>leveneTest</code>; vì <i>p</i> ≤ 0,05, nhóm dùng Welch's ANOVA (<code>var.equal = FALSE</code>) để so trung bình 4 mùa, sau đó dùng hậu kiểm <code>pairwise.t.test</code> hiệu chỉnh Bonferroni cho 6 cặp mùa.</td>
+<td>Do giả định phương sai đồng nhất bị vi phạm (<i>p</i> = 0,0094), ANOVA cổ điển sẽ bị sai lệch nên phải thay bằng Welch's ANOVA; còn hiệu chỉnh Bonferroni giúp kiểm soát sai lầm loại I khi so sánh nhiều cặp cùng lúc.</td>
+<td>Levene <i>F</i> = 3,842, <i>p</i> = 0,0094 ≤ 0,05 → Welch's ANOVA <i>F</i> = 12,453, <i>df</i> = (3; 412,85), <i>p</i> = 8,12 × 10<sup>−8</sup>. Bonferroni: <b>Summer</b> cao hơn Autumn (0,0031), Spring (0,0152), Winter (0,0008) → <b>GIỮ</b> <code>season</code> làm biến kiểm soát.</td>
+</tr>
+<tr>
+<th scope="row">15. Hồi quy Logistic (MLE) &amp; Chẩn đoán</th>
+<td><code>clean_data_frozen.rds</code> (<i>N</i> = 1.000) với 4 biến (<code>delivery_charges</code>, <code>is_expedited_delivery</code>, <code>nearest_warehouse</code>, <code>season</code>) → <code>is_happy_customer</code>.</td>
+<td>Cần định lượng đồng thời tác động của các yếu tố vận hành lên xác suất hài lòng của khách hàng khi đã kiểm soát lẫn nhau.</td>
+<td>Nhóm ước lượng <span class="f">ln(<i>p</i> / (1 − <i>p</i>)) = β<sub>0</sub> + Σ β<sub>i</sub><i>X</i><sub>i</sub></span> bằng phương pháp Hợp lý cực đại (MLE), tính <span class="f"><i>OR</i><sub>i</sub> = <i>e</i><sup>β<sub>i</sub></sup></span> kiểm tra đa cộng tuyến bằng <code>VIF</code>, kiểm tra vai trò biến bằng <code>AIC</code> và tính <span class="f"><i>R</i><sup>2</sup><sub>McFadden</sub> = 1 − ln <i>L</i>(Full) / ln <i>L</i>(Null)</span></td>
+<td>Biến mục tiêu là nhị phân (<code>True</code>/<code>False</code>) nên hồi quy tuyến tính không phù hợp (có thể dự báo ngoài [0, 1]); hàm liên kết <code>logit</code> đảm bảo xác suất luôn nằm trong [0, 1] và cho phép diễn giải trực tiếp qua Odds Ratio.</td>
+<td><code>VIF</code> &lt; 2,5 (1,82 &amp; 1,76); bỏ <code>delivery_charges</code> làm AIC tăng 780,18 → 952,41; <i>R</i><sup>2</sup><sub>McFadden</sub> = <b>0,3305</b>. Có 3 biến ý nghĩa: <code>delivery_charges</code> (<i>OR</i> = 1,1871, <i>p</i> &lt; 0,001), <code>is_expedited_deliveryTrue</code> (<i>OR</i> = 0,0632, <i>p</i> &lt; 0,001), <code>nearest_warehouseNickolson</code> (<i>OR</i> = 1,8851, <i>p</i> = 0,0077).</td>
+</tr>
+<tr>
+<th scope="row">16. Ma trận nhầm lẫn &amp; ROC-AUC</th>
+<td>Xác suất dự đoán từ <code>model_logistic</code> so với nhãn thật trên <i>N</i> = 1.000 (in-sample).</td>
+<td>Dữ liệu có hiện tượng mất cân bằng nhẹ (71,8% <code>True</code> vs 28,2% <code>False</code>), nếu chỉ báo cáo Accuracy sẽ không phản ánh được khả năng nhận diện nhóm không hài lòng.</td>
+<td>Tại ngưỡng cắt xác suất <i>p</i>* = 0,5, nhóm lập ma trận nhầm lẫn để tính <span class="f">Accuracy = (<i>TP</i> + <i>TN</i>) / <i>N</i></span> <span class="f">Sensitivity = <i>TP</i> / (<i>TP</i> + <i>FN</i>)</span> <span class="f">Specificity = <i>TN</i> / (<i>TN</i> + <i>FP</i>)</span> và tính diện tích dưới đường cong ROC bằng gói <code>pROC</code>.</td>
+<td>Bộ 4 chỉ số tách bạch rõ khả năng bắt đúng cả hai lớp (<code>True</code> và <code>False</code>), còn <code>AUC</code> đánh giá năng lực phân loại tổng quát của mô hình trên mọi ngưỡng xác suất có thể.</td>
+<td><i>TP</i> = 636, <i>TN</i> = 212, <i>FP</i> = 70, <i>FN</i> = 82 → <b>Accuracy = 84,80%</b>, <b>Sensitivity = 88,58%</b>, <b>Specificity = 75,18%</b>, <b>AUC = 0,884</b>.</td>
 </tr>
 </tbody>
 </table>
