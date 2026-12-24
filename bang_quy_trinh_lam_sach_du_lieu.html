@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quy trình làm sạch và điền khuyết dữ liệu</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#1a2230;--head:#1f4e79;--headink:#fff;--line:#b8c4d3;--alt:#f3f6fa;--code:#e6ecf4}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#141a22;--ink:#e4e9f1;--head:#2b5f8f;--headink:#fff;--line:#3b4759;--alt:#1b2330;--code:#2a3445}}
+body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI",Roboto,Arial,sans-serif}
+h1{font-size:20px;text-align:center;margin:0 0 16px}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:1300px;table-layout:fixed}
+th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;overflow-wrap:anywhere}
+thead th{background:var(--head);color:var(--headink)}
+tbody th{text-align:left}
+tbody tr:nth-child(even){background:var(--alt)}
+code{font:12.5px Consolas,monospace;background:var(--code);padding:0 3px;border-radius:3px}
+.f{display:block;margin:4px 0;font-family:"Cambria Math",Cambria,serif;font-size:15px}
+@media print{@page{size:A4 landscape;margin:8mm}:root{color-scheme:light;--bg:#fff;--ink:#000;--head:#1f4e79;--line:#777;--alt:#f3f6fa;--code:#eee}body{padding:0;font-size:8.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.wrap{overflow:visible}table{min-width:0}code,.f{font-size:8.5px}}
+</style>
+</head>
+<body>
+<h1>Quy trình làm sạch và điền khuyết dữ liệu</h1>
+<div class="wrap">
+<table>
+<colgroup><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:21%"><col style="width:14%"><col style="width:27%" span="1"></colgroup>
+<thead>
+<tr><th>Phương pháp / Bước</th><th>Đầu vào</th><th>Nguyên nhân làm như vậy</th><th>Phương pháp gì &amp; cách tính chi tiết</th><th>Căn cứ của phương pháp</th><th>Kết quả</th></tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">1. Chuẩn hóa tên SP &amp; ngày tháng</th>
+<td>Cột <code>shopping_cart</code>, <code>date</code> của <code>dirty_data</code> (500) và <code>missing_data</code> (500).</td>
+<td>Tên sản phẩm trong giỏ hàng bị viết lẫn hoa/thường (như <code>ALCON 10</code>, <code>iassist line</code>) khiến R tách thành các mặt hàng khác nhau; đồng thời cột <code>date</code> bị trộn lẫn hai định dạng <code>YYYY-MM-DD</code> và <code>MM-DD-YYYY</code>.</td>
+<td>Nhóm lập danh sách 10 tên chuẩn rồi dùng <code>str_replace_all(..., ignore_case = TRUE)</code> để đồng bộ tên hàng; đồng thời dùng <code>parse_date_time()</code> thử lần lượt hai khuôn mẫu <code>ymd</code> và <code>mdy</code> để ép toàn bộ cột ngày về kiểu <code>Date</code>.</td>
+<td>Hàm <code>regex(..., ignore_case = TRUE)</code> gom chính xác mọi biến thể chữ về 1 tên duy nhất, còn <code>parse_date_time()</code> xử lý an toàn định dạng ngày hỗn hợp mà không làm mất dữ liệu hợp lệ.</td>
+<td>Giỏ hàng còn đúng 10 mặt hàng chuẩn; đồng nhất thành công 8 dòng <code>MM-DD-YYYY</code> ở <code>dirty_data</code> (0 ở <code>missing_data</code>), 0 lỗi, toàn bộ năm 2019.</td>
+</tr>
+<tr>
+<th scope="row">2. Bóc tách giỏ hàng (Regex)</th>
+<td>Chuỗi <code>shopping_cart</code> của cả 2 tệp (1.000 dòng).</td>
+<td>Cột <code>shopping_cart</code> đang ở dạng chuỗi danh sách tuple phức tạp nên chưa thể dùng trực tiếp để tính toán số lượng hay tổng số loại sản phẩm trong đơn.</td>
+<td>Nhóm dùng hai biểu thức chính quy lookaround: biểu thức <code>(?&lt;=')[^',]+(?=')</code> trích xuất tên mặt hàng rồi đếm bằng <code>lengths()</code> để tạo <code>unique_items</code>; biểu thức <code>(?&lt;=,\s)\d+(?=\))</code> trích xuất số lượng sau dấu phẩy rồi cộng lại bằng <code>sum()</code> để tạo <code>total_items</code>.</td>
+<td>Lookaround chỉ lấy đúng chữ số đứng sau dấu phẩy và trước dấu ngoặc đóng, giúp tránh đếm nhầm các chữ số nằm trong tên sản phẩm (như <code>330S</code>, <code>750</code>).</td>
+<td>Tạo thêm 2 cột mới (<code>unique_items</code>, <code>total_items</code>) cho 1.000 dòng (ví dụ <code>ORD182494</code>: 4 loại, 6 sản phẩm).</td>
+</tr>
+<tr>
+<th scope="row">3. Sửa &amp; điền khuyết <code>season</code></th>
+<td>Cột <code>date_clean</code> và <code>season</code> của <code>dirty_data</code> (500) và <code>missing_data</code> (khuyết 10 ô <code>season</code>).</td>
+<td>Cột <code>season</code> trong <code>dirty_data</code> có nhiều dòng bị ghi sai mùa so với ngày đặt hàng, còn <code>missing_data</code> bị khuyết 10 ô <code>season</code>.</td>
+<td>Nhóm suy ra mùa đúng từ tháng của <code>date_clean</code> theo quy ước bán cầu Nam tại Melbourne (T12–2: <code>Summer</code>, T3–5: <code>Autumn</code>, T6–8: <code>Winter</code>, T9–11: <code>Spring</code>), sau đó thay thế các dòng sai ở <code>dirty_data</code> và điền 10 ô <code>NA</code> ở <code>missing_data</code>.</td>
+<td>Mùa là hàm tất định hoàn toàn của ngày đặt hàng, và tỷ lệ khớp trên các ô quan sát của <code>missing_data</code> đạt 100% chứng tỏ quy ước mùa bán cầu Nam là chính xác tuyệt đối.</td>
+<td><code>dirty_data</code> khớp 94,4% nên nhóm sửa 28 dòng sai mùa; <code>missing_data</code> khớp 100% nên nhóm điền tất định 10 ô <code>NA</code> của <code>season</code>.</td>
+</tr>
+<tr>
+<th scope="row">4. Sửa giá Lớp 1 (công thức &amp; bội 5)</th>
+<td>Cột <code>order_price</code> (<i>P</i>), <code>order_total</code>, <code>coupon_discount</code> (<i>d</i>), <code>delivery_charges</code> (<i>F</i>) của <code>dirty_data</code> (500).</td>
+<td>Một số dòng trong <code>dirty_data</code> bị nhập sai <code>order_price</code> hoặc sai <code>order_total</code>, làm vi phạm công thức thanh toán chuẩn của hệ thống.</td>
+<td>Nhóm tính tổng tiền kỳ vọng <span class="f"><i>T</i> = <i>P</i>(1 − <i>d</i>/100) + <i>F</i></span> và gắn cờ vi phạm nếu |order_total − <i>T</i>| &gt; 0,05. Với các dòng vi phạm, nhóm suy ngược <span class="f"><i>P</i>* = (order_total − <i>F</i>) / (1 − <i>d</i>/100)</span> Nếu <i>P</i>* là bội số của 5 (sai số &lt; 0,02) thì sửa <code>order_price = P*</code>; ngược lại thì sửa <code>order_total = T</code>.</td>
+<td>Dữ liệu thực tế có 100% giá gốc hợp lệ (<code>order_price</code>) đều là bội số của 5, nên quy tắc bội số của 5 là căn cứ phân định chính xác cột nào bị sai trong cặp giá – tổng.</td>
+<td>Quy tắc bội 5 đúng 100% trên 460 dòng hợp lệ. Sửa 40 dòng vi phạm: 20 dòng sửa <code>order_price</code> và 20 dòng sửa <code>order_total</code>.</td>
+</tr>
+<tr>
+<th scope="row">5. Sửa giá Lớp 2 (OLS không hệ số chặn)</th>
+<td><code>order_price</code> và ma trận số lượng 10 SP <i>q<sub>ik</sub></i> tách từ <code>shopping_cart</code> trong <code>dirty_data</code> (trừ <code>ORD442452</code>).</td>
+<td>Nếu <code>order_price</code> bị nhập sai nhưng <code>order_total</code> lại được tính nhất quán theo giá sai đó thì công thức Lớp 1 vẫn thỏa và dòng lỗi sẽ lọt qua.</td>
+<td>Nhóm ước lượng đơn giá cố định <i>p<sub>k</sub></i> của 10 mặt hàng bằng hồi quy OLS không hệ số chặn <span class="f">order_price<sub>i</sub> = Σ<sub>k=1</sub><sup>10</sup> <i>p<sub>k</sub> q<sub>ik</sub></i></span> Sau khi chốt bảng đơn giá chuẩn, nhóm tính lại giá giỏ hàng <i>P</i><sub>cart</sub> và tổng tiền <i>T</i> cho các đơn lệch quá 1 đơn vị.</td>
+<td>Về bản chất toán học, đơn hàng có 0 sản phẩm thì giá phải bằng 0 nên phương trình không có hệ số chặn; đồng thời tổng tiền giỏ hàng là nguồn thông tin độc lập thứ hai để kiểm chứng chéo.</td>
+<td>Vòng 1 bắt 3 đơn sai ẩn (<code>ORD494479</code>, <code>ORD128538</code>, <code>ORD129529</code>, lệch 38,4%–93,9%). Vòng 2 sai số ≤ 1,12 × 10<sup>−14</sup> → sửa 3 đơn trên và xác nhận 40/40 dòng Lớp 1 khớp 100%.</td>
+</tr>
+<tr>
+<th scope="row">6. Kiểm tra ngoại lai (Tukey IQR)</th>
+<td>Cột <code>order_price</code> đã sửa lỗi của <code>dirty_data</code> (500 dòng).</td>
+<td>Cần kiểm tra xem sau khi sửa lỗi giá còn quan sát nào có giá trị cực lớn bất thường (ngoại lai) hay không trước khi đóng băng dữ liệu.</td>
+<td>Nhóm tính ngưỡng rào trên <span class="f">Upper = Q<sub>3</sub> + 1,5 × (Q<sub>3</sub> − Q<sub>1</sub>)</span> lọc các đơn vượt rào và đối chiếu trực tiếp với tổng tiền tính từ <code>shopping_cart</code>.</td>
+<td>Quy tắc Tukey IQR chỉ đóng vai trò tín hiệu cảnh báo; việc đối chiếu với giỏ hàng là căn cứ nghiệp vụ để phân biệt lỗi nhập liệu với đơn hàng lớn hợp lệ, tránh xóa nhầm dữ liệu thật.</td>
+<td>Rào trên = 38.745; chỉ còn 1 đơn vượt rào (<code>ORD442452 = 43.520</code>), khớp 100% giỏ hàng (8 SP) nên nhóm giữ nguyên, bảo toàn 500 dòng.</td>
+</tr>
+<tr>
+<th scope="row">7. Sửa địa lý (Haversine)</th>
+<td><code>customer_lat</code> (φ<sub>1</sub>), <code>customer_long</code> (λ<sub>1</sub>), <code>nearest_warehouse</code>, <code>distance_to_nearest_warehouse</code> + <code>warehouses.csv</code>.</td>
+<td>Dữ liệu <code>dirty_data</code> có các lỗi vĩ độ mang dấu dương (+37,8), gán sai tên kho gần nhất hoặc tính sai khoảng cách vận chuyển.</td>
+<td>Nhóm ép vĩ độ về âm (<code>-abs(customer_lat)</code>), đổi sang radian (× π/180) và tính khoảng cách cung tròn tới 3 kho (R = 6378 km):
+<span class="f">a = sin²(Δφ/2) + cos φ<sub>1</sub> cos φ<sub>2</sub> sin²(Δλ/2)</span>
+<span class="f">c = 2 arcsin(min(1, √a))</span>
+<span class="f">d = R · c</span>
+Nhóm lấy <code>min(d)</code> và kho tương ứng để hiệu chỉnh.</td>
+<td>Melbourne nằm ở bán cầu Nam nên vĩ độ bắt buộc mang dấu âm; công thức Haversine tính khoảng cách cung tròn trên mặt cầu Trái Đất (R = 6378 km) theo đúng quy chuẩn tọa độ địa lý.</td>
+<td><code>dirty_data</code>: sửa 80 dòng lỗi (13 sai dấu vĩ độ, 45 sai tên kho, 47 sai khoảng cách &gt; 0,05 km). <code>missing_data</code>: 0 lỗi trên các ô quan sát.</td>
+</tr>
+<tr>
+<th scope="row">8. Điền khuyết tất định (<code>missing_data</code>)</th>
+<td>40 ô <code>NA</code> trên 4 cột của <code>missing_data</code>: <code>order_price</code> (10), <code>order_total</code> (10), <code>nearest_warehouse</code> (10), <code>distance_to_nearest_warehouse</code> (10) (cộng 10 ô <code>season</code> ở bước 3 = 50 ô).</td>
+<td>Tập <code>missing_data</code> bị khuyết thông tin ở các cột tài chính và khoảng cách, nếu dùng thuật toán dự đoán sẽ gây sai số không cần thiết.</td>
+<td>Nhóm tính <code>order_price</code> khuyết từ giỏ hàng bằng bảng giá OLS; tính <code>order_total</code> khuyết từ <i>P</i>(1 − <i>d</i>/100) + <i>F</i>; tính <code>nearest_warehouse</code> và <code>distance</code> bằng Haversine rồi chỉ điền vào ô <code>NA</code> qua <code>coalesce()</code>.</td>
+<td>Các biến này đều có quan hệ toán học tất định với các cột đã quan sát nên tính lại theo công thức sẽ cho kết quả chính xác 100%, giữ nguyên toàn bộ giá trị gốc.</td>
+<td>Khôi phục chính xác 50/80 ô <code>NA</code> bằng công thức tất định, không làm sai lệch dữ liệu quan sát.</td>
+</tr>
+<tr>
+<th scope="row">9. Gán nhãn <code>is_happy_customer</code></th>
+<td>10 ô <code>NA</code> của <code>is_happy_customer</code> + cột <code>latest_customer_review</code> trong <code>missing_data</code>.</td>
+<td>Biến mục tiêu <code>is_happy_customer</code> bị khuyết 10 giá trị; nếu dùng mô hình nội suy từ các biến <i>X</i> để điền sẽ gây vòng lặp nội sinh và làm lệch mô hình Logistic sau này.</td>
+<td>Nhóm đọc trực tiếp nội dung nhận xét khách hàng trong cột <code>latest_customer_review</code> để gán nhãn <code>True</code>/<code>False</code> cho 10 đơn khuyết và tạo cột cờ <code>happy_imputed</code>.</td>
+<td>Cột <code>latest_customer_review</code> là nguồn thông tin độc lập phản ánh trực tiếp thái độ khách hàng, giúp tránh hoàn toàn hiện tượng rò rỉ nhãn (data leakage) khi không đưa cột review vào mô hình.</td>
+<td>Điền đủ 10/80 ô <code>NA</code> gồm 8 <code>True</code> và 2 <code>False</code> (<code>ORD277791</code>, <code>ORD349838</code> do lỗi không sạc được); gắn cờ <code>happy_imputed = TRUE</code>.</td>
+</tr>
+<tr>
+<th scope="row">10. Nội suy MICE (<code>pmm</code>)</th>
+<td>20 ô <code>NA</code> tọa độ (<code>customer_lat</code> 10, <code>customer_long</code> 10) cùng <code>delivery_charges</code>, <code>coupon_discount</code>, <code>is_expedited_delivery</code>.</td>
+<td>Sau khi khôi phục tất định và gán nhãn, chỉ còn 20 ô tọa độ địa lý bị khuyết và không có công thức tất định nào để suy ngược lại.</td>
+<td>Nhóm chạy thuật toán nội suy đa biến MICE với phương pháp Predictive Mean Matching (<code>pmm</code>), thiết lập <i>m</i> = 5 bộ, <code>maxit=10</code> vòng, <code>seed=123</code> và lấy bộ dữ liệu hoàn chỉnh thứ nhất.</td>
+<td>Phương pháp <code>pmm</code> ghép cặp giá trị dự đoán với giá trị thật gần nhất trong tập dữ liệu quan sát, đảm bảo tọa độ điền vào vẫn là tọa độ liên tục hợp lệ tại Melbourne chứ không bị nội suy ra ngoài vùng.</td>
+<td>Điền đủ 20/80 ô <code>NA</code> → <code>Remaining NA = 0</code>. Ghi nhận 50 logged events (cộng tuyến lat–long) và 16/20 dòng lệch kho gốc → giữ nguyên kho/khoảng cách thật, gắn cờ <code>coords_imputed = TRUE</code>.</td>
+</tr>
+</tbody>
+</table>
+</div>
+</body>
+</html>
